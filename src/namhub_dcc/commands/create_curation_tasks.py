@@ -3,8 +3,10 @@
 Each CSV row names a folder, a registered JSON schema, and the task type:
 
 - ``record``: a RecordSet bound to the schema, a CurationTask and a Grid.
-- ``file``: the schema is bound to the folder, plus a file view
-  ``<folder> files`` next to the folder and a CurationTask.
+- ``file``: the schema is bound to the folder. When the folder has files
+  (in it or in a subfolder), also a file view ``<folder> files`` next to the
+  folder and a CurationTask. An empty folder gets no view or task until files
+  are uploaded and the command runs again.
 - ``folder``: only the folder, with no schema or task.
 
 The folders go in the ``Data`` folder at the root of the project (created if
@@ -182,6 +184,14 @@ def find_child(syn, folders, name, parent_id):
     return folders[key]
 
 
+def folder_has_files(syn, folder_id):
+    """True if the folder, or any folder below it, has a file."""
+    for child in syn.getChildren(folder_id, includeTypes=["file", "folder"]):
+        if child["type"].endswith("FileEntity") or folder_has_files(syn, child["id"]):
+            return True
+    return False
+
+
 def view_name(row):
     """Name of the file view of a file row: ``<folder> files``."""
     return f"{row['folder_path'][-1]} files"
@@ -241,6 +251,13 @@ def dry_run_row(syn, folders, row, parent_id, task):
         current = found
     if kind == "folder":
         log.info("%s: folder only; folders: %s", row["folder_name"], " / ".join(states))
+        return
+    if kind == "file" and not (current and folder_has_files(syn, current)):
+        log.info(
+            "%s: no files yet; would bind the schema only, with no view or task%s; folders: %s",
+            row["folder_name"], f" (existing task {row['full_task_name']!r} left as is)" if task else "",
+            " / ".join(states),
+        )
         return
     action = "update" if task else "create"
     message = f"{row['folder_name']}: would {action} {kind} task {row['full_task_name']!r}; folders: {' / '.join(states)}"
@@ -319,6 +336,17 @@ def run(args):
             if annotations.get(LANDSCAPE_ID_ANNOTATION) != [row["landscape_id"]]:
                 annotations[LANDSCAPE_ID_ANNOTATION] = [row["landscape_id"]]
                 syn.set_annotations(annotations)
+        if kind == "file":
+            # Bind the schema so that uploads are checked, but make the view
+            # and task only when the folder has files.
+            Folder(id=folder_id).bind_schema(json_schema_uri=uri, synapse_client=syn)
+            if not folder_has_files(syn, folder_id):
+                log.info(
+                    "%s: no files yet; schema bound, no view or task%s: folder=%s",
+                    row["folder_name"], f" (existing task {task_name!r} left as is)" if task else "",
+                    folder_id,
+                )
+                continue
 
         # Every task is "Share with all editors". An existing task keeps its
         # instructions. A change of authorization mode resets the task's grid
@@ -379,7 +407,6 @@ def run(args):
                 row["folder_name"], status, folder_id, record_set_id, task_id,
             )
         else:
-            Folder(id=folder_id).bind_schema(json_schema_uri=uri, synapse_client=syn)
             view_parent_id = find_view_parent(row, parent_id, folders)
             view_id = ensure_view(syn, folder_id, view_parent_id, view_name(row), bodies[uri])
             task_id = CurationTask(

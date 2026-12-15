@@ -75,9 +75,13 @@ For each row, the command uses or creates the folders on the path, then:
   last folder. Its columns come from the schema, and the schema is bound to it.
   The command also creates or updates a CurationTask with the upsert keys. A
   new RecordSet also gets a Grid.
-- **`file` rows:** the schema is bound to the last folder. The command creates
-  or reuses a file view `<folder> files` of the folder, next to the folder
-  (in the folder's parent), and creates or updates a CurationTask.
+- **`file` rows:** the schema is bound to the last folder, so files uploaded
+  to it are checked against the schema. If the folder has files (in it or in
+  a subfolder), the command also creates or reuses a file view
+  `<folder> files` of the folder, next to the folder (in the folder's
+  parent), and creates or updates a CurationTask. **An empty folder gets no
+  view or task.** Run the command again after files are uploaded to create
+  them. An existing task on an empty folder is left as it is.
 - **`folder` rows:** only the folders on the path. No schema, view or task.
 
 The CurationTask name is `curation_task_name`, or `<prefix>_CurationTask`.

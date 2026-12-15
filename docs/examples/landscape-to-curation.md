@@ -87,10 +87,10 @@ The layout in the project is:
 <project>/
 ├── Landscape/                                 the Landscape RecordSet (not made by this command)
 └── Data/                                      created if it does not exist
-    ├── 001-a SingleCellRNASeqLevel1/              file task, annotation LandscapeId = ABC-Alpha-001-a
-    ├── 001-a SingleCellRNASeqLevel1 files         file view
-    ├── 001-b SingleCellRNASeqLevel3and4/          file task, annotation LandscapeId = ABC-Alpha-001-b
-    ├── 001-b SingleCellRNASeqLevel3and4 files     file view
+    ├── 001-a SingleCellRNASeqLevel1/              annotation LandscapeId = ABC-Alpha-001-a; file task once it has files
+    ├── 001-a SingleCellRNASeqLevel1 files         file view, once the folder has files
+    ├── 001-b SingleCellRNASeqLevel3and4/          annotation LandscapeId = ABC-Alpha-001-b; file task once it has files
+    ├── 001-b SingleCellRNASeqLevel3and4 files     file view, once the folder has files
     ├── biospecimen_records/   ABC_Biospecimen_RecordSet   task "ABC: Biospecimen"
     ├── exposure_records/      ABC_Exposure_RecordSet      task "ABC: Exposure"
     ├── individual_records/    ABC_Individual_RecordSet    task "ABC: Individual"
@@ -122,3 +122,6 @@ RecordSets.
 - A RecordSet that already exists is kept. Its rows and upsert keys do not
   change.
 - Only the new folders, RecordSets and tasks are created.
+- A data folder gets its file view and task only once it has files. Run
+  `create-curation-tasks` again after the TDC uploads, and the tasks for the
+  folders that now have files are created.
