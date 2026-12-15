@@ -3,14 +3,16 @@
 ``plan_curation_tasks`` reads the rows of a Landscape and writes a CSV for
 ``create-curation-tasks``. It creates nothing in Synapse.
 
-The plan has:
+The plan matches the layout of the EXAMPLE project (syn73675040). All folders
+are directly below the parent:
 
-* for each dataset (a ``DatasetGroup`` value), one file row for each
-  Landscape row that has a NAMhub file schema, in the folder
-  ``<dataset>/<NNN-x> <Schema>``;
-* one record row for each record schema, for the TDC of the datasets. These
-  RecordSets, ``records/<TDC>_<Schema>_RecordSet``, are shared by all
-  datasets of the TDC.
+* one file row for each Landscape row that has a NAMhub file schema, in the
+  folder ``<NNN-x> <Schema>``;
+* one record row for each record schema, for the TDC of the datasets, in the
+  folder ``<type>_records``. These RecordSets, ``<TDC>_<Schema>_RecordSet``,
+  are shared by all datasets of the TDC;
+* one folder row for each record folder that has no task yet
+  (``diagnosis_records``, ``treatment_records``).
 """
 
 import csv
@@ -26,20 +28,29 @@ log = logging.getLogger(__name__)
 SCHEMA_ORG = "NAMhub"
 CSV_COLUMNS = [
     "folder_name", "schema_uri", "record_or_file", "upsert_keys", "task_name",
-    "curation_task_name", "instructions", "landscape_id",
+    "curation_task_name", "instructions", "landscape_id", "description",
 ]
 RECORD_INSTRUCTIONS = "Please complete all required fields."
 
-# The record schemas that the plan writes a row for, and their upsert keys.
+# The record schemas that the plan writes a row for: the folder below the
+# parent that holds the RecordSet, and the upsert keys.
 RECORD_SCHEMAS = {
-    "NAMs": ["NamId"],
-    "Model": ["ModelId"],
-    "Individual": ["StudyId", "IndividualId"],
-    "Biospecimen": ["StudyId", "BiospecimenId"],
-    "Exposure": ["StudyId", "BiospecimenId", "ExposureOrder"],
+    "NAMs": ("nam_records", ["NamId"]),
+    "Model": ("model_records", ["ModelId"]),
+    "Individual": ("individual_records", ["StudyId", "IndividualId"]),
+    "Biospecimen": ("biospecimen_records", ["StudyId", "BiospecimenId"]),
+    "Exposure": ("exposure_records", ["StudyId", "BiospecimenId", "ExposureOrder"]),
 }
-# The folder, under the parent, that holds the shared RecordSets of a TDC.
-RECORDS_FOLDER = "records"
+# Record folders that the plan creates without a RecordSet or task.
+EMPTY_RECORD_FOLDERS = ["diagnosis_records", "treatment_records"]
+# How each record type is referenced, for the RecordSet descriptions.
+RECORD_REFERENCE = {
+    "NAMs": "add each NAM once and reference it by NamId from the datasets that use it",
+    "Model": "add each model once and reference it by ModelId from the datasets and files that use it",
+    "Individual": "add each individual once and reference it by IndividualId from the datasets and files that use it",
+    "Biospecimen": "add each biospecimen once and reference it by BiospecimenId from the files that use it",
+    "Exposure": "each exposure is linked to its biospecimen by BiospecimenId",
+}
 # NAMhub schemas that are not file schemas, other than the record schemas above.
 NON_FILE_SCHEMAS = {
     "Landscape", "Datasets", "Grants", "People", "Publications", "Studies", "NAMPortalDataset",
@@ -109,6 +120,12 @@ def row_folder_name(landscape_id, schema):
     return f"{parts[1]}-{parts[2]} {schema}"
 
 
+def record_set_description(tdc, schema):
+    """Description of a TDC's shared RecordSet for a record schema."""
+    reference = RECORD_REFERENCE.get(schema, "add each record once and reference it by ID")
+    return f"{schema} records for all datasets in the {tdc} TDC project. Shared by every dataset: {reference}."
+
+
 def plan_rows(landscape, schemas, datasets=None):
     """Return ``(csv_rows, counts)`` for the datasets in a Landscape DataFrame.
 
@@ -126,7 +143,7 @@ def plan_rows(landscape, schemas, datasets=None):
     empty = [d for d in datasets if d not in groups]
     if empty:
         raise ValueError(f"no Landscape rows for dataset(s): {', '.join(empty)}")
-    out, counts = [], {"file": 0, "record": 0, "skipped": 0}
+    out, counts = [], {"file": 0, "record": 0, "folder": 0, "skipped": 0}
     if not datasets:
         return out, counts
     tdcs = sorted({d.split("-")[0] for d in datasets})
@@ -148,7 +165,7 @@ def plan_rows(landscape, schemas, datasets=None):
                 continue
             folder = row_folder_name(landscape_id, schema)
             out.append({
-                "folder_name": f"{dataset}/{folder}",
+                "folder_name": folder,
                 "schema_uri": f"{SCHEMA_ORG}-{schema}",
                 "record_or_file": "file",
                 "upsert_keys": "",
@@ -159,11 +176,12 @@ def plan_rows(landscape, schemas, datasets=None):
                     f"\n\n{RECORD_INSTRUCTIONS}"
                 ),
                 "landscape_id": landscape_id,
+                "description": "",
             })
             counts["file"] += 1
-    for schema, upsert_keys in RECORD_SCHEMAS.items():
+    for schema, (folder, upsert_keys) in RECORD_SCHEMAS.items():
         out.append({
-            "folder_name": RECORDS_FOLDER,
+            "folder_name": folder,
             "schema_uri": f"{SCHEMA_ORG}-{schema}",
             "record_or_file": "record",
             "upsert_keys": ";".join(upsert_keys),
@@ -171,8 +189,12 @@ def plan_rows(landscape, schemas, datasets=None):
             "curation_task_name": f"{tdc}: {schema}",
             "instructions": RECORD_INSTRUCTIONS,
             "landscape_id": "",
+            "description": record_set_description(tdc, schema),
         })
         counts["record"] += 1
+    for folder in EMPTY_RECORD_FOLDERS:
+        out.append({column: "" for column in CSV_COLUMNS} | {"folder_name": folder, "record_or_file": "folder"})
+        counts["folder"] += 1
     return out, counts
 
 
@@ -191,7 +213,7 @@ def plan_curation_tasks(syn, landscape_record_set_id, out_path, datasets=None):
     rows, counts = plan_rows(landscape, file_schemas(syn), datasets)
     write_csv(rows, out_path)
     log.info(
-        "%d file row(s), %d record row(s), %d Landscape row(s) skipped. CSV: %s",
-        counts["file"], counts["record"], counts["skipped"], out_path,
+        "%d file row(s), %d record row(s), %d folder row(s), %d Landscape row(s) skipped. CSV: %s",
+        counts["file"], counts["record"], counts["folder"], counts["skipped"], out_path,
     )
     return counts

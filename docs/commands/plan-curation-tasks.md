@@ -60,39 +60,47 @@ The command stops with an error, and writes no CSV, if:
 
 ## Output
 
+The plan matches the layout of the EXAMPLE project
+([syn73675040](https://www.synapse.org/Synapse:syn73675040)). All folders are
+directly below the parent.
+
 For each dataset, the CSV has one `file` row for each Landscape row that has a
-schema.
+schema. Its folder is `<NNN-x> <Schema>`, for example
+`001-a SingleCellRNASeqLevel1`.
 
-The CSV also has one `record` row for each of these record schemas. The
-RecordSets are in one folder, `records`, below the parent. All datasets of the
-TDC share them. Enter a NAM, model, individual or biospecimen one time, and
-refer to it by its ID from each dataset that uses it.
+The CSV also has one `record` row for each of these record schemas. Each
+RecordSet is in its own folder below the parent. All datasets of the TDC share
+them. Enter a NAM, model, individual or biospecimen one time, and refer to it
+by its ID from each dataset that uses it. The RecordSet description says this.
 
-| Schema | Upsert keys |
-| --- | --- |
-| `NAMs` | `NamId` |
-| `Model` | `ModelId` |
-| `Individual` | `StudyId;IndividualId` |
-| `Biospecimen` | `StudyId;BiospecimenId` |
-| `Exposure` | `StudyId;BiospecimenId;ExposureOrder` |
+| Schema | Folder | Upsert keys |
+| --- | --- | --- |
+| `NAMs` | `nam_records` | `NamId` |
+| `Model` | `model_records` | `ModelId` |
+| `Individual` | `individual_records` | `StudyId;IndividualId` |
+| `Biospecimen` | `biospecimen_records` | `StudyId;BiospecimenId` |
+| `Exposure` | `exposure_records` | `StudyId;BiospecimenId;ExposureOrder` |
 
-To add a RecordSet for another record schema, for example `Treatment`, add a
-row to the CSV.
+The CSV also has a `folder` row for `diagnosis_records` and
+`treatment_records`. These folders have no RecordSet or task yet. To add a
+RecordSet for one of them, change its row to a `record` row.
 
 The columns are `folder_name`, `schema_uri`, `record_or_file`, `upsert_keys`,
-`task_name`, `curation_task_name`, `instructions` and `landscape_id`. The
+`task_name`, `curation_task_name`, `instructions`, `landscape_id` and
+`description`. The
 `task_name` of a record row is `<TDC>_<Schema>`, so the RecordSet is
 `<TDC>_<Schema>_RecordSet`. The `task_name` of a file row is blank. The schema
 IDs have no version, so Synapse uses the latest version.
 
 | Row | `folder_name` | `task_name` | `curation_task_name` |
 | --- | --- | --- | --- |
-| file | `ABC-Alpha-001/001-a SingleCellRNASeqLevel1` | | `ABC-Alpha-001-a: SingleCellRNASeqLevel1` |
-| record | `records` | `ABC_Biospecimen` | `ABC: Biospecimen` |
+| file | `001-a SingleCellRNASeqLevel1` | | `ABC-Alpha-001-a: SingleCellRNASeqLevel1` |
+| record | `biospecimen_records` | `ABC_Biospecimen` | `ABC: Biospecimen` |
+| folder | `treatment_records` | | |
 
 In `001-a`, `001` and `a` are the last two parts of the `LandscapeId`. The
 `instructions` of a file row tell the curator which Landscape row the files
 belong to. The `landscape_id` of a file row is the `LandscapeId`.
 
-At the end, the command logs the number of file rows, record rows and skipped
-Landscape rows, and the path of the CSV.
+At the end, the command logs the number of file rows, record rows, folder rows
+and skipped Landscape rows, and the path of the CSV.

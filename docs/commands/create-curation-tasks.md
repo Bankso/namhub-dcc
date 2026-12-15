@@ -31,14 +31,15 @@ what the command will create or update. It changes nothing.
 
 | Column | Required | Description |
 | --- | --- | --- |
-| `folder_name` | Yes | Name of the folder for the task, or a path with `/` between folder names (for example `ABC-Alpha-001/001-a SingleCellRNASeqLevel1`). The path starts at the parent. The command creates each folder on the path that does not exist. Spaces around a name are removed. A name cannot be empty. |
-| `schema_uri` | Yes | Registered JSON schema ID, in the form `<organization>-<name>-<version>` or `<organization>-<name>`. Without a version, Synapse uses the latest version. |
-| `record_or_file` | Yes | `record` for a RecordSet task, `file` for a file task. |
+| `folder_name` | Yes | Name of the folder for the task, or a path with `/` between folder names (for example `Data/001-a SingleCellRNASeqLevel1`). The path starts at the parent. The command creates each folder on the path that does not exist. Spaces around a name are removed. A name cannot be empty. |
+| `schema_uri` | Not for `folder` rows | Registered JSON schema ID, in the form `<organization>-<name>-<version>` or `<organization>-<name>`. Without a version, Synapse uses the latest version. |
+| `record_or_file` | Yes | `record` for a RecordSet task, `file` for a file task, `folder` for a folder with no task. |
 | `upsert_keys` | For `record` rows | Columns that identify one record. Separate names with `;`. Leave blank for `file` rows. |
-| `task_name` | No | Start of the RecordSet, file view and default CurationTask names. Default: `<organization>_<name>` from the schema ID. Set it when two rows use the same schema. |
+| `task_name` | No | Start of the RecordSet and default CurationTask names. Default: `<organization>_<name>` from the schema ID. Set it when two rows use the same schema. |
 | `curation_task_name` | No | The full name of the CurationTask. Default: `<prefix>_CurationTask`. |
 | `instructions` | No | Instructions for a new CurationTask. Default: the schema description, followed by the schema ID. An existing task keeps its instructions. |
 | `landscape_id` | No | If set, the command writes the annotation `LandscapeId` with this value on the last folder of the path. |
+| `description` | No | Description of a new RecordSet. Default: the schema description. |
 
 Example:
 
@@ -53,8 +54,9 @@ Example with folder paths and task names:
 
 ```csv
 folder_name,schema_uri,record_or_file,upsert_keys,task_name,curation_task_name,landscape_id
-ABC-Alpha-001/001-a SingleCellRNASeqLevel1,NAMhub-SingleCellRNASeqLevel1,file,,,ABC-Alpha-001-a: SingleCellRNASeqLevel1,ABC-Alpha-001-a
-records,NAMhub-Biospecimen,record,StudyId;BiospecimenId,ABC_Biospecimen,ABC: Biospecimen,
+001-a SingleCellRNASeqLevel1,NAMhub-SingleCellRNASeqLevel1,file,,,ABC-Alpha-001-a: SingleCellRNASeqLevel1,ABC-Alpha-001-a
+biospecimen_records,NAMhub-Biospecimen,record,StudyId;BiospecimenId,ABC_Biospecimen,ABC: Biospecimen,
+treatment_records,,folder,,,,
 ```
 
 Two rows can use the same schema if their final task names are different.
@@ -74,8 +76,9 @@ For each row, the command uses or creates the folders on the path, then:
   The command also creates or updates a CurationTask with the upsert keys. A
   new RecordSet also gets a Grid.
 - **`file` rows:** the schema is bound to the last folder. The command creates
-  or reuses a file view `<prefix>_FileView` of the folder, creates or updates a
-  CurationTask, and adds a wiki page on the folder that shows the view.
+  or reuses a file view `<folder> files` of the folder, next to the folder
+  (in the folder's parent), and creates or updates a CurationTask.
+- **`folder` rows:** only the folders on the path. No schema, view or task.
 
 The CurationTask name is `curation_task_name`, or `<prefix>_CurationTask`.
 A new task gets the authorization mode `SOURCE_BENEFACTOR`.
@@ -99,8 +102,11 @@ A new task gets the authorization mode `SOURCE_BENEFACTOR`.
 - A file view shows no rows until the folder contains files.
 - With `--dry-run`, the command logs for each row if it would create or update
   the task, and if each folder on the path exists or is new. For `record` rows
-  it also shows if the RecordSet exists. It can only check this when the
-  folder exists.
+  it also shows if the RecordSet exists, and for `file` rows if the file view
+  exists. It can only check this when the folder exists.
+- The file view columns come from the schema, through a private helper in
+  synapseclient (`_create_columns_from_json_schema`). A later synapseclient
+  release could change it.
 - Use a `--parent-id` that is in `--project-id`. With synapseclient 4.13 or
   later, a task goes to the project of its folder. If the folder is in a
   different project, the command does not find the task when you run it

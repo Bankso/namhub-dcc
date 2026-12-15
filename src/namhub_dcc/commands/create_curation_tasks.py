@@ -3,8 +3,9 @@
 Each CSV row names a folder, a registered JSON schema, and the task type:
 
 - ``record``: a RecordSet bound to the schema, a CurationTask and a Grid.
-- ``file``: the schema is bound to the folder, plus a file view of the
-  folder, a CurationTask and a wiki that shows the view.
+- ``file``: the schema is bound to the folder, plus a file view
+  ``<folder> files`` next to the folder and a CurationTask.
+- ``folder``: only the folder, with no schema or task.
 
 The folder name can be a path with ``/`` between folder names. The command
 creates each folder on the path that does not exist.
@@ -21,12 +22,13 @@ import logging
 import sys
 from collections import Counter
 
-from synapseclient.extensions.curator import (
-    create_file_based_metadata_task,
-    create_record_based_metadata_task,
+from synapseclient.extensions.curator import create_record_based_metadata_task
+from synapseclient.models import EntityView, Folder, ViewTypeMask
+from synapseclient.models.curation import (
+    CurationTask,
+    FileBasedMetadataTaskProperties,
+    RecordBasedMetadataTaskProperties,
 )
-from synapseclient.models import Folder
-from synapseclient.models.curation import CurationTask, RecordBasedMetadataTaskProperties
 
 from namhub_dcc.auth import login
 
@@ -34,7 +36,7 @@ log = logging.getLogger(__name__)
 
 COMMAND_NAME = "create-curation-tasks"
 REQUIRED_COLUMNS = ("folder_name", "schema_uri", "record_or_file")
-TASK_TYPES = ("record", "file")
+TASK_TYPES = ("record", "file", "folder")
 DESCRIPTION_LIMIT = 1000  # maximum length of a Synapse entity description
 AUTHORIZATION_MODE = "SOURCE_BENEFACTOR"
 LANDSCAPE_ID_ANNOTATION = "LandscapeId"
@@ -111,10 +113,10 @@ def read_rows(path):
             row = {k: (v or "").strip() for k, v in raw.items() if k}
             row["record_or_file"] = row["record_or_file"].lower()
             row["upsert_keys"] = [k.strip() for k in row.get("upsert_keys", "").split(";") if k.strip()]
-            if not row["folder_name"] or not row["schema_uri"]:
-                raise ValueError(f"line {line}: folder_name and schema_uri must have a value")
             if row["record_or_file"] not in TASK_TYPES:
-                raise ValueError(f"line {line}: record_or_file must be 'record' or 'file'")
+                raise ValueError(f"line {line}: record_or_file must be 'record', 'file' or 'folder'")
+            if not row["folder_name"] or (row["record_or_file"] != "folder" and not row["schema_uri"]):
+                raise ValueError(f"line {line}: folder_name and schema_uri must have a value")
             if row["record_or_file"] == "record" and not row["upsert_keys"]:
                 raise ValueError(f"line {line}: a record row needs upsert_keys")
             segments = [part.strip() for part in row["folder_name"].split("/")]
@@ -122,6 +124,10 @@ def read_rows(path):
                 raise ValueError(f"line {line}: folder_name {row['folder_name']!r} has an empty folder name")
             row["folder_path"] = segments
             row["folder_name"] = "/".join(segments)
+            if row["record_or_file"] == "folder":
+                row["target"] = row["full_task_name"] = None
+                rows.append(row)
+                continue
             try:
                 row["prefix"] = row.get("task_name") or entity_prefix(row["schema_uri"])
             except ValueError as error:
@@ -137,7 +143,7 @@ def read_rows(path):
         ("target", "file folder or RecordSet"),
         ("full_task_name", "task name (set task_name or curation_task_name on those rows)"),
     ):
-        repeated = sorted(v for v, n in Counter(r[column] for r in rows).items() if n > 1)
+        repeated = sorted(v for v, n in Counter(r[column] for r in rows if r[column]).items() if n > 1)
         if repeated:
             raise ValueError(f"repeated {label}: {', '.join(repeated)}")
     return rows
@@ -171,6 +177,41 @@ def find_child(syn, folders, name, parent_id):
     return folders[key]
 
 
+def view_name(row):
+    """Name of the file view of a file row: ``<folder> files``."""
+    return f"{row['folder_path'][-1]} files"
+
+
+def schema_columns(schema_body):
+    """Columns for a file view, from the schema."""
+    # Private helper in synapseclient: builds view columns from a JSON schema.
+    from synapseclient.extensions.curator.file_based_metadata_task import (
+        _create_columns_from_json_schema,
+    )
+
+    return _create_columns_from_json_schema(schema_body)
+
+
+def ensure_view(syn, folder_id, view_parent_id, name, schema_body):
+    """Return the ID of the file view ``name`` in ``view_parent_id``. Create it if it is missing.
+
+    ``create_file_based_metadata_task`` always makes a new view, inside the
+    folder, so the view is made here: next to the folder, and reused on a run
+    again.
+    """
+    view_id = syn.findEntityId(name, view_parent_id)
+    if view_id is None:
+        view_id = EntityView(
+            name=name,
+            parent_id=view_parent_id,
+            scope_ids=[folder_id],
+            view_type_mask=ViewTypeMask.FILE,
+            columns=schema_columns(schema_body),
+        ).store(synapse_client=syn).id
+        log.info("created file view %r (%s)", name, view_id)
+    return view_id
+
+
 def ensure_folder(syn, folders, parent_id, path):
     """Return the ID of the folder at ``path``. Create each folder that is missing."""
     current = parent_id
@@ -193,8 +234,15 @@ def dry_run_row(syn, folders, row, parent_id, task):
         found = find_child(syn, folders, name, current) if current else None
         states.append(f"{name} ({found or 'new'})")
         current = found
+    if kind == "folder":
+        log.info("%s: folder only; folders: %s", row["folder_name"], " / ".join(states))
+        return
     action = "update" if task else "create"
     message = f"{row['folder_name']}: would {action} {kind} task {row['full_task_name']!r}; folders: {' / '.join(states)}"
+    if kind == "file":
+        view_parent = find_view_parent(row, parent_id, folders)
+        exists = syn.findEntityId(view_name(row), view_parent) if view_parent else None
+        message += f"; file view {view_name(row)!r}: {'exists, kept' if exists else 'new'}"
     if kind == "record":
         if current is None:
             message += "; RecordSet: new (folder is new)"
@@ -203,6 +251,16 @@ def dry_run_row(syn, folders, row, parent_id, task):
             message += f"; RecordSet: {'exists, kept' if exists else 'new'}"
         message += f"; keys={row['upsert_keys']}"
     log.info("%s", message)
+
+
+def find_view_parent(row, parent_id, folders):
+    """The folder that holds the file view of a file row (the parent of its folder), or None."""
+    current = parent_id
+    for name in row["folder_path"][:-1]:
+        current = folders.get((current, name))
+        if current is None:
+            return None
+    return current
 
 
 def run(args):
@@ -215,25 +273,29 @@ def run(args):
     parent_id = args.parent_id or args.project_id
 
     # Check every schema before anything is created.
-    descriptions = {}
-    for uri in sorted({r["schema_uri"] for r in rows}):
+    descriptions, bodies = {}, {}
+    for uri in sorted({r["schema_uri"] for r in rows if r["schema_uri"]}):
         try:
             schema = syn.restGET(f"/schema/type/registered/{uri}")
         except Exception as error:  # noqa: BLE001 - report every unknown schema the same way
             sys.exit(f"Schema {uri} is not registered: {error}")
         descriptions[uri] = schema.get("description") or ""
+        bodies[uri] = schema
 
     tasks = existing_tasks(syn, args.project_id)
     folders = {}
 
     for row in rows:
-        uri, kind, prefix = row["schema_uri"], row["record_or_file"], row["prefix"]
+        uri, kind = row["schema_uri"], row["record_or_file"]
         task_name = row["full_task_name"]
-        task = tasks.get(task_name)
+        task = tasks.get(task_name) if task_name else None
         if args.dry_run:
             dry_run_row(syn, folders, row, parent_id, task)
             continue
         folder_id = ensure_folder(syn, folders, parent_id, row["folder_path"])
+        if kind == "folder":
+            log.info("%s: folder=%s (no task)", row["folder_name"], folder_id)
+            continue
         if row.get("landscape_id"):
             annotations = syn.get_annotations(folder_id)
             if annotations.get(LANDSCAPE_ID_ANNOTATION) != [row["landscape_id"]]:
@@ -258,7 +320,7 @@ def run(args):
                     project_id=args.project_id,
                     folder_id=folder_id,
                     record_set_name=record_set_name,
-                    record_set_description=(descriptions[uri] or uri)[:DESCRIPTION_LIMIT],
+                    record_set_description=(row.get("description") or descriptions[uri] or uri)[:DESCRIPTION_LIMIT],
                     curation_task_name=task_name,
                     upsert_keys=row["upsert_keys"],
                     instructions=instructions,
@@ -289,16 +351,19 @@ def run(args):
                 row["folder_name"], status, folder_id, record_set_id, task_id,
             )
         else:
-            view_id, task_id = create_file_based_metadata_task(
-                synapse_client=syn,
-                folder_id=folder_id,
-                curation_task_name=task_name,
+            Folder(id=folder_id).bind_schema(json_schema_uri=uri, synapse_client=syn)
+            view_parent_id = find_view_parent(row, parent_id, folders)
+            view_id = ensure_view(syn, folder_id, view_parent_id, view_name(row), bodies[uri])
+            task_id = CurationTask(
+                data_type=task_name,
+                project_id=args.project_id,
                 instructions=instructions,
-                attach_wiki=True,
-                entity_view_name=f"{prefix}_FileView",
-                schema_uri=uri,
-                authorization_mode=mode,
-            )
+                task_properties=FileBasedMetadataTaskProperties(
+                    upload_folder_id=folder_id,
+                    file_view_id=view_id,
+                    suggested_authorization_mode=mode,
+                ),
+            ).store(synapse_client=syn).task_id
             log.info(
                 "%s: task %s: folder=%s fileview=%s task=%s",
                 row["folder_name"], status, folder_id, view_id, task_id,

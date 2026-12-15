@@ -41,20 +41,22 @@ namhub-dcc plan-curation-tasks \
 ```
 
 Row `001-c` has no NAMhub file schema for imaging. The command logs a warning
-and writes no row for it. The command writes 2 file rows and 5 record rows.
+and writes no row for it. The command writes 2 file rows, 5 record rows and 2
+folder rows.
 
 The file rows are:
 
 | folder_name | curation_task_name |
 | --- | --- |
-| `ABC-Alpha-001/001-a SingleCellRNASeqLevel1` | `ABC-Alpha-001-a: SingleCellRNASeqLevel1` |
-| `ABC-Alpha-001/001-b SingleCellRNASeqLevel3and4` | `ABC-Alpha-001-b: SingleCellRNASeqLevel3and4` |
+| `001-a SingleCellRNASeqLevel1` | `ABC-Alpha-001-a: SingleCellRNASeqLevel1` |
+| `001-b SingleCellRNASeqLevel3and4` | `ABC-Alpha-001-b: SingleCellRNASeqLevel3and4` |
 
 The record rows are for the schemas NAMs, Model, Individual, Biospecimen and
-Exposure. There is one set of RecordSets for the TDC `ABC`, in the folder
-`records`. All datasets of `ABC` share them. The RecordSets are named
+Exposure. There is one set of RecordSets for the TDC `ABC`, each in its own
+`<type>_records` folder. All datasets of `ABC` share them. The RecordSets are named
 `ABC_<Schema>_RecordSet`, for example `ABC_Biospecimen_RecordSet`. Their tasks
-are named `ABC: <Schema>`, for example `ABC: Biospecimen`.
+are named `ABC: <Schema>`, for example `ABC: Biospecimen`. The folder rows
+create `diagnosis_records` and `treatment_records`, with no task yet.
 
 Open `plan.csv` and check it. You can change it before step 2. For example,
 you can remove the rows that you do not need.
@@ -83,23 +85,29 @@ The layout in the project is:
 
 ```
 <project>/
-├── records/                                     shared by all ABC datasets
-│   ├── ABC_NAMs_RecordSet                       task "ABC: NAMs"
-│   ├── ABC_Model_RecordSet                      task "ABC: Model"
-│   ├── ABC_Individual_RecordSet                 task "ABC: Individual"
-│   ├── ABC_Biospecimen_RecordSet                task "ABC: Biospecimen"
-│   └── ABC_Exposure_RecordSet                   task "ABC: Exposure"
-└── ABC-Alpha-001/
-    ├── 001-a SingleCellRNASeqLevel1/            file task, annotation LandscapeId = ABC-Alpha-001-a
-    └── 001-b SingleCellRNASeqLevel3and4/        file task, annotation LandscapeId = ABC-Alpha-001-b
+├── 001-a SingleCellRNASeqLevel1/              file task, annotation LandscapeId = ABC-Alpha-001-a
+├── 001-a SingleCellRNASeqLevel1 files         file view
+├── 001-b SingleCellRNASeqLevel3and4/          file task, annotation LandscapeId = ABC-Alpha-001-b
+├── 001-b SingleCellRNASeqLevel3and4 files     file view
+├── biospecimen_records/   ABC_Biospecimen_RecordSet   task "ABC: Biospecimen"
+├── exposure_records/      ABC_Exposure_RecordSet      task "ABC: Exposure"
+├── individual_records/    ABC_Individual_RecordSet    task "ABC: Individual"
+├── model_records/         ABC_Model_RecordSet         task "ABC: Model"
+├── nam_records/           ABC_NAMs_RecordSet          task "ABC: NAMs"
+├── diagnosis_records/     (no task yet)
+└── treatment_records/     (no task yet)
 ```
+
+This is the layout of the EXAMPLE project
+([syn73675040](https://www.synapse.org/Synapse:syn73675040)).
 
 Enter each NAM, model, individual and biospecimen one time. Datasets and files
 refer to the records by ID: `NamId`, `ModelId`, `IndividualId` and
 `BiospecimenId`.
 
-The command also creates a file view `NAMhub_<Schema>_FileView` for each file
-folder. The instructions of a file task name the Landscape row and its folder.
+The file view of each file folder is next to the folder, named
+`<folder> files`. The instructions of a file task name the Landscape row and
+its folder.
 
 ## Run the commands again
 
