@@ -44,6 +44,14 @@ def add_parser(subparsers):
         help="Path of the CSV file to write.",
     )
     parser.add_argument(
+        "--missing-schemas",
+        default=None,
+        metavar="PATH",
+        help="Also write a CSV of the Landscape rows whose schema is not registered "
+        "yet: the placeholder schema name, the row, its assay and level, and its "
+        "UploadByDate. Sorted by UploadByDate.",
+    )
+    parser.add_argument(
         "--auth-token",
         default=None,
         help="Synapse personal access token. If omitted, falls back to the "
@@ -56,6 +64,6 @@ def add_parser(subparsers):
 def run(args):
     syn = login(args.auth_token)
     try:
-        plan_curation_tasks(syn, args.landscape, args.out, args.dataset)
+        plan_curation_tasks(syn, args.landscape, args.out, args.dataset, args.missing_schemas)
     except ValueError as error:
         sys.exit(f"Error: {error}")

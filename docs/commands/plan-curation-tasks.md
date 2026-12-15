@@ -30,6 +30,7 @@ namhub-dcc create-curation-tasks \
 | `--landscape` | Yes | — | Synapse ID of the Landscape RecordSet. |
 | `--dataset` | No | every dataset | Name of a dataset (a `DatasetGroup` value). Repeat the option for more datasets. |
 | `--out` | Yes | — | Path of the CSV file to write. |
+| `--missing-schemas` | No | — | Path of a second CSV: the Landscape rows whose schema is not registered yet, with the placeholder schema name, assay, level and `UploadByDate`, earliest date first. |
 | `--auth-token` | No | — | Synapse personal access token. Falls back to `SYNAPSE_AUTH_TOKEN` or `~/.synapseConfig`. |
 
 ## What the command does
@@ -46,8 +47,19 @@ namhub-dcc create-curation-tasks \
 For each Landscape row, the file schema comes from `DatasetAssay` and
 `DatasetProcessingLevel`. For example, `single-cell RNA-seq` at `Level 1` gives
 `SingleCellRNASeqLevel1`. Rows with the level `Auxiliary` or `Metadata` use
-`SupportingFile`. If NAMhub has no registered schema for a row, the command
-logs a warning with the `LandscapeId`, assay and level, and writes no row.
+`SupportingFile`.
+
+If NAMhub has no registered schema for a row yet, the row still gets a
+folder, so every Landscape row has one. The command writes a `folder` row
+for it, named with a **placeholder schema name**: the name the schema will
+get, built like the registered names. The assay part comes from a fixed list
+(`PLACEHOLDER_ASSAY_NAMES`, for example `ELISA`, `MassSpectrometry`,
+`SpatialTranscriptomics`), and the level adds `Level1`, `Level2` or
+`Level3and4`. A blank or `Not Applicable` level adds nothing. So `ELISA` at
+`Level 2` gives the folder `<row> ELISALevel2`. The folder gets the
+`LandscapeId` annotation, but no schema and no task. When a schema with that
+name is registered, a new plan writes a `file` row for the same folder, and
+`create-curation-tasks` binds the schema and adds the task.
 
 The command stops with an error, and writes no CSV, if:
 
@@ -107,5 +119,6 @@ TDC can be in one parent. The
 `instructions` of a file row tell the curator which Landscape row the files
 belong to. The `landscape_id` of a file row is the `LandscapeId`.
 
-At the end, the command logs the number of file rows, record rows, folder rows
-and skipped Landscape rows, and the path of the CSV.
+At the end, the command logs the number of file rows, placeholder folder rows,
+record rows and other folder rows, the path of the CSV, and the placeholder
+schemas that the Landscape is waiting for.

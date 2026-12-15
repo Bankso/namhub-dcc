@@ -40,9 +40,12 @@ namhub-dcc plan-curation-tasks \
     --out plan.csv
 ```
 
-Row `001-c` has no NAMhub file schema for imaging. The command logs a warning
-and writes no row for it. The command writes 2 file rows, 5 record rows and 2
-folder rows.
+Row `001-c` has no NAMhub file schema for imaging yet. The command writes a
+`folder` row for it, `001-c ImagingLevel1`, named with the placeholder for the
+schema to come; the folder gets no schema or task until that schema is
+registered. In total the command writes 2 file rows, 1 placeholder folder row,
+5 record rows and 2 other folder rows. Add `--missing-schemas missing.csv` to
+also get the list of rows that wait for a schema, with their `UploadByDate`.
 
 The file rows are:
 
@@ -91,6 +94,7 @@ The layout in the project is:
     ├── 001-a SingleCellRNASeqLevel1 files         file view, once the folder has files
     ├── 001-b SingleCellRNASeqLevel3and4/          annotation LandscapeId = ABC-Alpha-001-b; file task once it has files
     ├── 001-b SingleCellRNASeqLevel3and4 files     file view, once the folder has files
+    ├── 001-c ImagingLevel1/                       annotation LandscapeId = ABC-Alpha-001-c; placeholder, no schema or task yet
     ├── biospecimen_records/   ABC_Biospecimen_RecordSet   task "ABC: Biospecimen"
     ├── exposure_records/      ABC_Exposure_RecordSet      task "ABC: Exposure"
     ├── individual_records/    ABC_Individual_RecordSet    task "ABC: Individual"

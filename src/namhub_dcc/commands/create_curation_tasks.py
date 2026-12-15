@@ -7,7 +7,9 @@ Each CSV row names a folder, a registered JSON schema, and the task type:
   (in it or in a subfolder), also a file view ``<folder> files`` next to the
   folder and a CurationTask. An empty folder gets no view or task until files
   are uploaded and the command runs again.
-- ``folder``: only the folder, with no schema or task.
+- ``folder``: only the folder, with no schema or task (and the LandscapeId
+  annotation if ``landscape_id`` is set). The planner uses these rows for
+  Landscape rows whose schema is not registered yet.
 
 The folders go in the ``Data`` folder at the root of the project (created if
 it does not exist), or in ``--parent-id``. The folder name can be a path with
@@ -328,14 +330,14 @@ def run(args):
             dry_run_row(syn, folders, row, parent_id, task)
             continue
         folder_id = ensure_folder(syn, folders, parent_id, row["folder_path"])
-        if kind == "folder":
-            log.info("%s: folder=%s (no task)", row["folder_name"], folder_id)
-            continue
         if row.get("landscape_id"):
             annotations = syn.get_annotations(folder_id)
             if annotations.get(LANDSCAPE_ID_ANNOTATION) != [row["landscape_id"]]:
                 annotations[LANDSCAPE_ID_ANNOTATION] = [row["landscape_id"]]
                 syn.set_annotations(annotations)
+        if kind == "folder":
+            log.info("%s: folder=%s (no task)", row["folder_name"], folder_id)
+            continue
         if kind == "file":
             # Bind the schema so that uploads are checked, but make the view
             # and task only when the folder has files.

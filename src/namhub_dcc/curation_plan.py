@@ -8,6 +8,10 @@ are directly below the parent:
 
 * one file row for each Landscape row that has a NAMhub file schema, in the
   folder ``<NNN-x> <Schema>``;
+* one folder row for each Landscape row whose schema is not registered yet,
+  in the folder ``<NNN-x> <Placeholder>``. The placeholder is the name the
+  schema will get (``ELISALevel2``), so a later run, after the schema is
+  registered, uses the same folder;
 * one record row for each record schema, for the TDC of the datasets, in the
   folder ``<type>_records``. These RecordSets, ``<TDC>_<Schema>_RecordSet``,
   are shared by all datasets of the TDC;
@@ -19,6 +23,7 @@ import csv
 import io
 import json
 import logging
+import re
 
 import pandas as pd
 import requests
@@ -70,6 +75,45 @@ ASSAY_SCHEMA_PREFIX = {
 }
 LEVEL_SUFFIX = {"Level 1": "Level1", "Level 2": "Level2", "Level 3": "Level3and4", "Level 4": "Level3and4"}
 
+# Names for assays that have no NAMhub file schema yet. A Landscape row with
+# such an assay gets a placeholder schema name: this name plus the level
+# suffix, e.g. ``ELISALevel2``. Assays not listed here get their words in
+# CamelCase.
+PLACEHOLDER_ASSAY_NAMES = {
+    "3D confocal imaging": "Confocal3DImaging",
+    "ELISA": "ELISA",
+    "Unknown": "UnknownAssay",
+    "atomic force microscopy": "AtomicForceMicroscopy",
+    "brightfield microscopy": "BrightfieldMicroscopy",
+    "calcium imaging": "CalciumImaging",
+    "cell viability assay": "CellViabilityAssay",
+    "clinical data": "ClinicalData",
+    "confocal microscopy": "ConfocalMicroscopy",
+    "electron microscopy": "ElectronMicroscopy",
+    "flow cytometry": "FlowCytometry",
+    "fluorescence microscopy assay": "FluorescenceMicroscopy",
+    "high content screen": "HighContentScreen",
+    "histology": "Histology",
+    "immunofluorescence": "Immunofluorescence",
+    "immunohistochemistry": "Immunohistochemistry",
+    "in silico synthesis": "InSilico",
+    "liquid chromatography/mass spectrometry": "LCMS",
+    "live imaging": "LiveImaging",
+    "mass spectrometry": "MassSpectrometry",
+    "multi-electrode array": "MultiElectrodeArray",
+    "pharmacokinetic ADME assay": "PharmacokineticADME",
+    "proximity extension assay": "ProximityExtensionAssay",
+    "reporter gene assay": "ReporterGeneAssay",
+    "second harmonic generation imaging": "SecondHarmonicGenerationImaging",
+    "spatial transcriptomics": "SpatialTranscriptomics",
+    "whole exome sequencing": "WholeExomeSeq",
+    "whole genome sequencing": "WholeGenomeSeq",
+}
+MISSING_SCHEMA_COLUMNS = [
+    "placeholder_schema", "landscape_id", "dataset_name", "assay", "processing_level",
+    "upload_by_date", "folder_name",
+]
+
 
 def read_landscape(syn, record_set_id):
     """Read a Landscape RecordSet's CSV straight from Synapse, all columns as strings.
@@ -107,6 +151,20 @@ def landscape_row_schema(assay, level, schemas):
     prefix, suffix = ASSAY_SCHEMA_PREFIX.get(assay), LEVEL_SUFFIX.get(level)
     schema = f"{prefix}{suffix}" if prefix and suffix else None
     return schema if schema in schemas else None
+
+
+def placeholder_schema(assay, level):
+    """Placeholder name for a schema that is not registered yet, e.g. ``ELISALevel2``.
+
+    The assay part comes from ``PLACEHOLDER_ASSAY_NAMES``, or from the
+    registered prefixes, or else the words of the assay in CamelCase. A level
+    that is blank or not a ``Level N`` adds nothing.
+    """
+    name = PLACEHOLDER_ASSAY_NAMES.get(assay) or ASSAY_SCHEMA_PREFIX.get(assay)
+    if not name:
+        words = re.findall(r"[A-Za-z0-9]+", assay)
+        name = "".join(w if w.isupper() else w[:1].upper() + w[1:] for w in words) or "UnknownAssay"
+    return name + LEVEL_SUFFIX.get(level, "")
 
 
 def row_folder_name(landscape_id, schema):
@@ -147,9 +205,10 @@ def plan_rows(landscape, schemas, datasets=None):
     empty = [d for d in datasets if d not in groups]
     if empty:
         raise ValueError(f"no Landscape rows for dataset(s): {', '.join(empty)}")
-    out, counts = [], {"file": 0, "record": 0, "folder": 0, "skipped": 0}
+    out, counts = [], {"file": 0, "record": 0, "folder": 0, "placeholder": 0}
+    missing_schemas = []
     if not datasets:
-        return out, counts
+        return out, counts, missing_schemas
     tdcs = sorted({d.split("-")[0] for d in datasets})
     if len(tdcs) > 1:
         raise ValueError(f"the datasets belong to more than one TDC: {', '.join(tdcs)}; use --dataset")
@@ -161,11 +220,25 @@ def plan_rows(landscape, schemas, datasets=None):
             landscape_id = row["LandscapeId"]
             schema = landscape_row_schema(row["DatasetAssay"], row["DatasetProcessingLevel"], schemas)
             if schema is None:
-                log.warning(
-                    "No NAMhub file schema for %s (assay %r, level %r); no row written",
-                    landscape_id, row["DatasetAssay"], row["DatasetProcessingLevel"],
-                )
-                counts["skipped"] += 1
+                # The folder is made now, named for the schema to come. It
+                # gets no schema or task until that schema is registered.
+                placeholder = placeholder_schema(row["DatasetAssay"], row["DatasetProcessingLevel"])
+                folder = row_folder_name(landscape_id, placeholder)
+                log.info("%s: schema %s is not registered yet; folder only (%r)",
+                         landscape_id, placeholder, folder)
+                out.append({column: "" for column in CSV_COLUMNS} | {
+                    "folder_name": folder, "record_or_file": "folder", "landscape_id": landscape_id,
+                })
+                missing_schemas.append({
+                    "placeholder_schema": placeholder,
+                    "landscape_id": landscape_id,
+                    "dataset_name": row.get("DatasetName", ""),
+                    "assay": row["DatasetAssay"],
+                    "processing_level": row["DatasetProcessingLevel"],
+                    "upload_by_date": row.get("UploadByDate", ""),
+                    "folder_name": folder,
+                })
+                counts["placeholder"] += 1
                 continue
             folder = row_folder_name(landscape_id, schema)
             out.append({
@@ -199,7 +272,7 @@ def plan_rows(landscape, schemas, datasets=None):
     for folder in EMPTY_RECORD_FOLDERS:
         out.append({column: "" for column in CSV_COLUMNS} | {"folder_name": folder, "record_or_file": "folder"})
         counts["folder"] += 1
-    return out, counts
+    return out, counts, missing_schemas
 
 
 def write_csv(rows, path):
@@ -211,13 +284,30 @@ def write_csv(rows, path):
             writer.writerow([row[c] for c in CSV_COLUMNS])
 
 
-def plan_curation_tasks(syn, landscape_record_set_id, out_path, datasets=None):
-    """Read the Landscape, write the plan CSV and return the counts."""
+def write_missing_schemas(missing_schemas, path):
+    """Write the Landscape rows whose schema is not registered yet, earliest upload first."""
+    rows = sorted(missing_schemas, key=lambda r: (r["upload_by_date"] or "9999", r["placeholder_schema"],
+                                                  r["landscape_id"]))
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=MISSING_SCHEMA_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def plan_curation_tasks(syn, landscape_record_set_id, out_path, datasets=None, missing_schemas_path=None):
+    """Read the Landscape, write the plan CSV (and the missing-schema CSV) and return the counts."""
     landscape = read_landscape(syn, landscape_record_set_id)
-    rows, counts = plan_rows(landscape, file_schemas(syn), datasets)
+    rows, counts, missing_schemas = plan_rows(landscape, file_schemas(syn), datasets)
     write_csv(rows, out_path)
+    if missing_schemas_path:
+        write_missing_schemas(missing_schemas, missing_schemas_path)
     log.info(
-        "%d file row(s), %d record row(s), %d folder row(s), %d Landscape row(s) skipped. CSV: %s",
-        counts["file"], counts["record"], counts["folder"], counts["skipped"], out_path,
+        "%d file row(s), %d placeholder folder row(s) (schema not registered yet), %d record row(s), "
+        "%d other folder row(s). CSV: %s",
+        counts["file"], counts["placeholder"], counts["record"], counts["folder"], out_path,
     )
+    if missing_schemas:
+        log.info("%d Landscape row(s) wait for %d schema(s) that are not registered yet: %s",
+                 len(missing_schemas), len({m["placeholder_schema"] for m in missing_schemas}),
+                 ", ".join(sorted({m["placeholder_schema"] for m in missing_schemas})))
     return counts
