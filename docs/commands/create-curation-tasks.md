@@ -23,7 +23,7 @@ what the command will create or update. It changes nothing.
 | --- | --- | --- | --- |
 | `--project-id` | Yes | — | Synapse ID of the project that holds the curation tasks. |
 | `--csv` | Yes | — | Path to the input CSV. See [CSV format](#csv-format). |
-| `--parent-id` | No | the project | Synapse ID of the container for the folders. It must be in `--project-id`. |
+| `--parent-id` | No | the `Data` folder | Synapse ID of the container for the folders. It must be in `--project-id`. Default: the `Data` folder at the root of the project. The command creates `Data` if it does not exist. |
 | `--dry-run` | No | off | Check the input and show the plan. Change nothing. |
 | `--auth-token` | No | — | Synapse personal access token. Falls back to `SYNAPSE_AUTH_TOKEN` or `~/.synapseConfig`. |
 
@@ -31,7 +31,7 @@ what the command will create or update. It changes nothing.
 
 | Column | Required | Description |
 | --- | --- | --- |
-| `folder_name` | Yes | Name of the folder for the task, or a path with `/` between folder names (for example `Data/001-a SingleCellRNASeqLevel1`). The path starts at the parent. The command creates each folder on the path that does not exist. Spaces around a name are removed. A name cannot be empty. |
+| `folder_name` | Yes | Name of the folder for the task, or a path with `/` between folder names (for example `pilot/001-a SingleCellRNASeqLevel1`). The path starts at the parent. The command creates each folder on the path that does not exist. Spaces around a name are removed. A name cannot be empty. |
 | `schema_uri` | Not for `folder` rows | Registered JSON schema ID, in the form `<organization>-<name>-<version>` or `<organization>-<name>`. Without a version, Synapse uses the latest version. |
 | `record_or_file` | Yes | `record` for a RecordSet task, `file` for a file task, `folder` for a folder with no task. |
 | `upsert_keys` | For `record` rows | Columns that identify one record. Separate names with `;`. Leave blank for `file` rows. |

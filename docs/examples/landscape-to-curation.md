@@ -85,17 +85,19 @@ The layout in the project is:
 
 ```
 <project>/
-├── 001-a SingleCellRNASeqLevel1/              file task, annotation LandscapeId = ABC-Alpha-001-a
-├── 001-a SingleCellRNASeqLevel1 files         file view
-├── 001-b SingleCellRNASeqLevel3and4/          file task, annotation LandscapeId = ABC-Alpha-001-b
-├── 001-b SingleCellRNASeqLevel3and4 files     file view
-├── biospecimen_records/   ABC_Biospecimen_RecordSet   task "ABC: Biospecimen"
-├── exposure_records/      ABC_Exposure_RecordSet      task "ABC: Exposure"
-├── individual_records/    ABC_Individual_RecordSet    task "ABC: Individual"
-├── model_records/         ABC_Model_RecordSet         task "ABC: Model"
-├── nam_records/           ABC_NAMs_RecordSet          task "ABC: NAMs"
-├── diagnosis_records/     (no task yet)
-└── treatment_records/     (no task yet)
+├── Landscape/                                 the Landscape RecordSet (not made by this command)
+└── Data/                                      created if it does not exist
+    ├── 001-a SingleCellRNASeqLevel1/              file task, annotation LandscapeId = ABC-Alpha-001-a
+    ├── 001-a SingleCellRNASeqLevel1 files         file view
+    ├── 001-b SingleCellRNASeqLevel3and4/          file task, annotation LandscapeId = ABC-Alpha-001-b
+    ├── 001-b SingleCellRNASeqLevel3and4 files     file view
+    ├── biospecimen_records/   ABC_Biospecimen_RecordSet   task "ABC: Biospecimen"
+    ├── exposure_records/      ABC_Exposure_RecordSet      task "ABC: Exposure"
+    ├── individual_records/    ABC_Individual_RecordSet    task "ABC: Individual"
+    ├── model_records/         ABC_Model_RecordSet         task "ABC: Model"
+    ├── nam_records/           ABC_NAMs_RecordSet          task "ABC: NAMs"
+    ├── diagnosis_records/     (no task yet)
+    └── treatment_records/     (no task yet)
 ```
 
 This is the layout of the EXAMPLE project

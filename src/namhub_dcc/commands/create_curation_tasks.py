@@ -7,8 +7,10 @@ Each CSV row names a folder, a registered JSON schema, and the task type:
   ``<folder> files`` next to the folder and a CurationTask.
 - ``folder``: only the folder, with no schema or task.
 
-The folder name can be a path with ``/`` between folder names. The command
-creates each folder on the path that does not exist.
+The folders go in the ``Data`` folder at the root of the project (created if
+it does not exist), or in ``--parent-id``. The folder name can be a path with
+``/`` between folder names. The command creates each folder on the path that
+does not exist.
 
 Every task gets the authorization mode SOURCE_BENEFACTOR ("Share with all
 editors"). If the CurationTask already exists, the command updates it and
@@ -41,6 +43,7 @@ TASK_TYPES = ("record", "file", "folder")
 DESCRIPTION_LIMIT = 1000  # maximum length of a Synapse entity description
 AUTHORIZATION_MODE = "SOURCE_BENEFACTOR"  # "Share with all editors" in the Synapse UI
 LANDSCAPE_ID_ANNOTATION = "LandscapeId"
+DATA_FOLDER = "Data"  # default parent of the folders, at the root of the project
 
 
 def add_parser(subparsers):
@@ -67,7 +70,8 @@ def add_parser(subparsers):
         "--parent-id",
         default=None,
         help="Synapse ID of the container for the folders. It must be in the "
-        "project. Default: the project.",
+        "project. Default: the Data folder at the root of the project, which "
+        "the command creates if it does not exist.",
     )
     parser.add_argument(
         "--auth-token",
@@ -274,7 +278,17 @@ def run(args):
         sys.exit(f"CSV error: {error}")
 
     syn = login(args.auth_token)
-    parent_id = args.parent_id or args.project_id
+    if args.parent_id:
+        parent_id = args.parent_id
+    else:
+        parent_id = syn.findEntityId(DATA_FOLDER, args.project_id)
+        if parent_id is None and args.dry_run:
+            log.info("%s folder: new (would be created in %s)", DATA_FOLDER, args.project_id)
+        elif parent_id is None:
+            parent_id = Folder(name=DATA_FOLDER, parent_id=args.project_id).store(synapse_client=syn).id
+            log.info("created folder %r (%s) in %s", DATA_FOLDER, parent_id, args.project_id)
+        else:
+            log.info("%s folder: %s", DATA_FOLDER, parent_id)
 
     # Check every schema before anything is created.
     descriptions, bodies = {}, {}

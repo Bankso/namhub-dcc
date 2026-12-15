@@ -63,7 +63,8 @@ The command stops with an error, and writes no CSV, if:
 
 The plan matches the layout of the EXAMPLE project
 ([syn73675040](https://www.synapse.org/Synapse:syn73675040)). All folders are
-directly below the parent.
+directly below the parent, which is the `Data` folder of the project unless
+`create-curation-tasks` gets another `--parent-id`.
 
 For each dataset, the CSV has one `file` row for each Landscape row that has a
 schema. Its folder is `<NNN-x> <Schema>`, for example
