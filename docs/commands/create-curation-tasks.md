@@ -81,7 +81,10 @@ For each row, the command uses or creates the folders on the path, then:
 - **`folder` rows:** only the folders on the path. No schema, view or task.
 
 The CurationTask name is `curation_task_name`, or `<prefix>_CurationTask`.
-A new task gets the authorization mode `SOURCE_BENEFACTOR`.
+Every task gets the authorization mode `SOURCE_BENEFACTOR`, which the
+Synapse UI shows as "Share with all editors". The command does not create a
+separate Grid for a new RecordSet: that Grid would have no authorization mode,
+so curators would work in it independently.
 
 ## Behavior notes
 
@@ -92,9 +95,10 @@ A new task gets the authorization mode `SOURCE_BENEFACTOR`.
   different.
 - You can run the command again. If a CurationTask with the same name is
   already in the project, the command updates it in place. It keeps the
-  instructions and the authorization mode of the existing task. A change of
-  authorization mode resets the grid session of a task, so the command does
-  not change it.
+  instructions of the existing task. If the task has another authorization
+  mode, the command changes it to `SOURCE_BENEFACTOR` and logs a warning,
+  because the change resets the grid session of the task. `--dry-run` shows
+  these changes.
 - If the RecordSet `<prefix>_RecordSet` is already in the folder, the command
   keeps it. It does not change the RecordSet, its rows or its upsert keys.
   The command ignores the `upsert_keys` of that row. It stores the task for

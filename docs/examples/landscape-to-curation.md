@@ -115,8 +115,8 @@ You can run both commands again, for example after the TDC adds Landscape
 rows or a new dataset. A new dataset of the same TDC uses the same
 RecordSets.
 
-- Existing tasks are updated in place. They keep their instructions and their
-  authorization mode.
+- Existing tasks are updated in place. They keep their instructions. Every
+  task is set to "Share with all editors" (`SOURCE_BENEFACTOR`).
 - A RecordSet that already exists is kept. Its rows and upsert keys do not
   change.
 - Only the new folders, RecordSets and tasks are created.

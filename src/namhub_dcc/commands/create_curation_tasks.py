@@ -10,9 +10,10 @@ Each CSV row names a folder, a registered JSON schema, and the task type:
 The folder name can be a path with ``/`` between folder names. The command
 creates each folder on the path that does not exist.
 
-If the CurationTask already exists, the command updates it and keeps its
-instructions and authorization mode. It does not change an existing
-RecordSet, its rows or its upsert keys.
+Every task gets the authorization mode SOURCE_BENEFACTOR ("Share with all
+editors"). If the CurationTask already exists, the command updates it and
+keeps its instructions. It does not change an existing RecordSet, its rows or
+its upsert keys.
 """
 
 import argparse
@@ -38,7 +39,7 @@ COMMAND_NAME = "create-curation-tasks"
 REQUIRED_COLUMNS = ("folder_name", "schema_uri", "record_or_file")
 TASK_TYPES = ("record", "file", "folder")
 DESCRIPTION_LIMIT = 1000  # maximum length of a Synapse entity description
-AUTHORIZATION_MODE = "SOURCE_BENEFACTOR"
+AUTHORIZATION_MODE = "SOURCE_BENEFACTOR"  # "Share with all editors" in the Synapse UI
 LANDSCAPE_ID_ANNOTATION = "LandscapeId"
 
 
@@ -239,6 +240,9 @@ def dry_run_row(syn, folders, row, parent_id, task):
         return
     action = "update" if task else "create"
     message = f"{row['folder_name']}: would {action} {kind} task {row['full_task_name']!r}; folders: {' / '.join(states)}"
+    old_mode = task.get("taskProperties", {}).get("suggestedAuthorizationMode") if task else None
+    if task and old_mode != AUTHORIZATION_MODE:
+        message += f"; authorization mode: {old_mode} -> {AUTHORIZATION_MODE} (resets its grid session)"
     if kind == "file":
         view_parent = find_view_parent(row, parent_id, folders)
         exists = syn.findEntityId(view_name(row), view_parent) if view_parent else None
@@ -302,14 +306,20 @@ def run(args):
                 annotations[LANDSCAPE_ID_ANNOTATION] = [row["landscape_id"]]
                 syn.set_annotations(annotations)
 
-        # An existing task keeps its instructions and its authorization mode.
-        # A change of authorization mode resets the task's grid session.
+        # Every task is "Share with all editors". An existing task keeps its
+        # instructions. A change of authorization mode resets the task's grid
+        # session, so it is logged.
+        mode = AUTHORIZATION_MODE
         if task:
             instructions = task["instructions"]
-            mode = task.get("taskProperties", {}).get("suggestedAuthorizationMode")
+            old_mode = task.get("taskProperties", {}).get("suggestedAuthorizationMode")
+            if old_mode != mode:
+                log.warning(
+                    "%s: changing the authorization mode of task %r from %s to %s; "
+                    "this resets its grid session", row["folder_name"], task_name, old_mode, mode,
+                )
         else:
             instructions = row.get("instructions") or f"{descriptions[uri]} Schema: {uri}.".lstrip()
-            mode = AUTHORIZATION_MODE
         status = "updated" if task else "created"
         if kind == "record":
             record_set_name = row["record_set_name"]
@@ -327,6 +337,10 @@ def run(args):
                     schema_uri=uri,
                     bind_schema_to_record_set=True,
                     authorization_mode=mode,
+                    # The deprecated Grid has no authorization mode, so curators
+                    # would work in it independently. Clients open a shared
+                    # session from the task instead.
+                    create_grid=False,
                 )
                 record_set_id, task_id = record_set.id, task_obj.task_id
             else:

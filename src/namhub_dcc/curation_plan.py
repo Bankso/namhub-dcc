@@ -110,14 +110,18 @@ def landscape_row_schema(assay, level, schemas):
 
 
 def row_folder_name(landscape_id, schema):
-    """``ABC-Alpha-001-a`` + ``Schema`` -> ``001-a Schema``.
+    """The LandscapeId without ``<TDC>-<Program>-``, then the schema.
 
-    Raise ValueError if the LandscapeId does not end in ``-<NNN>-<letter>``.
+    ``ABC-Alpha-001-a`` -> ``001-a Schema``, and
+    ``ABC-Alpha-001-snrna-h5ad-a`` -> ``001-snrna-h5ad-a Schema``. LandscapeIds
+    are unique, so all folders of a TDC can be in one parent.
+
+    Raise ValueError if the LandscapeId has fewer than three parts.
     """
-    parts = landscape_id.rsplit("-", 2)
+    parts = landscape_id.split("-", 2)
     if len(parts) < 3 or not all(parts):
-        raise ValueError(f"LandscapeId {landscape_id!r} does not end in -<NNN>-<letter>")
-    return f"{parts[1]}-{parts[2]} {schema}"
+        raise ValueError(f"LandscapeId {landscape_id!r} is not <TDC>-<Program>-<row>")
+    return f"{parts[2]} {schema}"
 
 
 def record_set_description(tdc, schema):

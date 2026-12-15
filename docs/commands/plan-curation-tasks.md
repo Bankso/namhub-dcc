@@ -53,7 +53,8 @@ The command stops with an error, and writes no CSV, if:
 
 - the Landscape does not have the columns `LandscapeId`, `DatasetGroup`,
   `DatasetAssay` and `DatasetProcessingLevel`,
-- a `LandscapeId` that gets a file row does not end in `-<NNN>-<letter>`,
+- a `LandscapeId` that gets a file row has fewer than three parts
+  (`<TDC>-<Program>-<row>`),
 - a dataset that you give with `--dataset` has no rows, or
 - the datasets belong to more than one TDC. Use `--dataset` to select the
   datasets of one TDC.
@@ -98,7 +99,10 @@ IDs have no version, so Synapse uses the latest version.
 | record | `biospecimen_records` | `ABC_Biospecimen` | `ABC: Biospecimen` |
 | folder | `treatment_records` | | |
 
-In `001-a`, `001` and `a` are the last two parts of the `LandscapeId`. The
+The folder name is the `LandscapeId` without `<TDC>-<Program>-`, then the
+schema: `ABC-Alpha-001-a` gives `001-a`, and `ABC-Alpha-001-snrna-h5ad-a`
+gives `001-snrna-h5ad-a`. Each `LandscapeId` is unique, so all folders of a
+TDC can be in one parent. The
 `instructions` of a file row tell the curator which Landscape row the files
 belong to. The `landscape_id` of a file row is the `LandscapeId`.
 
