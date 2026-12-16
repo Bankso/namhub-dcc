@@ -47,6 +47,14 @@ registered. In total the command writes 2 file rows, 1 placeholder folder row,
 5 record rows and 2 other folder rows. Add `--missing-schemas missing.csv` to
 also get the list of rows that wait for a schema, with their `UploadByDate`.
 
+Only rows with an `UploadByDate` within the next 365 days get a folder (all
+three rows here). A row due later, or with no `UploadByDate`, is deferred
+until a later run; add `--deferred deferred.csv` to list those rows. This is
+so that collaborators see folders only for data that is coming soon, not for
+data expected years from now (see
+[plan-curation-tasks](../commands/plan-curation-tasks.md)). Every task is
+assigned to the TDC's Synapse Team.
+
 The file rows are:
 
 | folder_name | curation_task_name |
@@ -129,3 +137,6 @@ RecordSets.
 - A data folder gets its file view and task only once it has files. Run
   `create-curation-tasks` again after the TDC uploads, and the tasks for the
   folders that now have files are created.
+- Landscape rows that were deferred get their folder once their
+  `UploadByDate` is within 365 days. Run both commands again, for example
+  every month.

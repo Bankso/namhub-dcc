@@ -40,6 +40,7 @@ what the command will create or update. It changes nothing.
 | `instructions` | No | Instructions for a new CurationTask. Default: the schema description, followed by the schema ID. An existing task keeps its instructions. |
 | `landscape_id` | No | If set, the command writes the annotation `LandscapeId` with this value on the last folder of the path. |
 | `description` | No | Description of a new RecordSet. Default: the schema description. |
+| `assignee_id` | No | Synapse user or team ID to assign the task to. If blank, an existing task keeps its assignee. |
 
 Example:
 
@@ -86,7 +87,8 @@ For each row, the command uses or creates the folders on the path, then:
 
 The CurationTask name is `curation_task_name`, or `<prefix>_CurationTask`.
 Every task gets the authorization mode `SOURCE_BENEFACTOR`, which the
-Synapse UI shows as "Share with all editors". The command does not create a
+Synapse UI shows as "Share with all editors", and is assigned to the row's
+`assignee_id`. The command does not create a
 separate Grid for a new RecordSet: that Grid would have no authorization mode,
 so curators would work in it independently.
 
@@ -114,7 +116,9 @@ so curators would work in it independently.
   exists. It can only check this when the folder exists.
 - The file view columns come from the schema, through a private helper in
   synapseclient (`_create_columns_from_json_schema`). A later synapseclient
-  release could change it.
+  release could change it. `Filename` is the first column, then the other
+  schema properties in schema order. A RecordSet starts with its upsert keys.
+  An existing view keeps its columns.
 - Use a `--parent-id` that is in `--project-id`. With synapseclient 4.13 or
   later, a task goes to the project of its folder. If the folder is in a
   different project, the command does not find the task when you run it

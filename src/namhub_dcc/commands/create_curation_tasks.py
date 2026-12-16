@@ -17,8 +17,10 @@ it does not exist), or in ``--parent-id``. The folder name can be a path with
 does not exist.
 
 Every task gets the authorization mode SOURCE_BENEFACTOR ("Share with all
-editors"). If the CurationTask already exists, the command updates it and
-keeps its instructions. It does not change an existing RecordSet, its rows or
+editors"), and is assigned to the row's ``assignee_id`` (a user or team ID)
+when it has one. A file view starts with the Filename column. If the
+CurationTask already exists, the command updates it and keeps its
+instructions. It does not change an existing RecordSet, its rows or
 its upsert keys.
 """
 
@@ -48,6 +50,7 @@ DESCRIPTION_LIMIT = 1000  # maximum length of a Synapse entity description
 AUTHORIZATION_MODE = "SOURCE_BENEFACTOR"  # "Share with all editors" in the Synapse UI
 LANDSCAPE_ID_ANNOTATION = "LandscapeId"
 DATA_FOLDER = "Data"  # default parent of the folders, at the root of the project
+FILE_KEY_COLUMNS = ("Filename",)  # first columns of a file view, when the schema has them
 
 
 def add_parser(subparsers):
@@ -68,7 +71,8 @@ def add_parser(subparsers):
         help="CSV with the columns folder_name (a name or a path with '/'), "
         "schema_uri and record_or_file, plus upsert_keys (required for record "
         "rows; names separated by ';'). Optional columns: task_name, "
-        "curation_task_name, instructions and landscape_id.",
+        "curation_task_name, instructions, landscape_id, description and "
+        "assignee_id.",
     )
     parser.add_argument(
         "--parent-id",
@@ -200,13 +204,15 @@ def view_name(row):
 
 
 def schema_columns(schema_body):
-    """Columns for a file view, from the schema."""
+    """Columns for a file view, from the schema: the key columns first, then the rest in schema order."""
     # Private helper in synapseclient: builds view columns from a JSON schema.
     from synapseclient.extensions.curator.file_based_metadata_task import (
         _create_columns_from_json_schema,
     )
 
-    return _create_columns_from_json_schema(schema_body)
+    columns = _create_columns_from_json_schema(schema_body)
+    rank = {name: i for i, name in enumerate(FILE_KEY_COLUMNS)}
+    return sorted(columns, key=lambda c: rank.get(c.name, len(rank)))
 
 
 def ensure_view(syn, folder_id, view_parent_id, name, schema_body):
@@ -263,6 +269,12 @@ def dry_run_row(syn, folders, row, parent_id, task):
         return
     action = "update" if task else "create"
     message = f"{row['folder_name']}: would {action} {kind} task {row['full_task_name']!r}; folders: {' / '.join(states)}"
+    assignee = task_assignee(row, task)
+    old_assignee = task.get("assigneePrincipalId") if task else None
+    if assignee != old_assignee:
+        message += f"; assignee: {old_assignee or 'none'} -> {assignee or 'none'}"
+    elif assignee:
+        message += f"; assignee: {assignee}"
     old_mode = task.get("taskProperties", {}).get("suggestedAuthorizationMode") if task else None
     if task and old_mode != AUTHORIZATION_MODE:
         message += f"; authorization mode: {old_mode} -> {AUTHORIZATION_MODE} (resets its grid session)"
@@ -278,6 +290,11 @@ def dry_run_row(syn, folders, row, parent_id, task):
             message += f"; RecordSet: {'exists, kept' if exists else 'new'}"
         message += f"; keys={row['upsert_keys']}"
     log.info("%s", message)
+
+
+def task_assignee(row, task):
+    """The assignee of a row's task: its assignee_id, or else the existing task's assignee."""
+    return row.get("assignee_id") or (task.get("assigneePrincipalId") if task else None) or None
 
 
 def find_view_parent(row, parent_id, folders):
@@ -365,6 +382,7 @@ def run(args):
         else:
             instructions = row.get("instructions") or f"{descriptions[uri]} Schema: {uri}.".lstrip()
         status = "updated" if task else "created"
+        assignee = task_assignee(row, task)
         if kind == "record":
             record_set_name = row["record_set_name"]
             record_set_id = syn.findEntityId(record_set_name, folder_id)
@@ -381,6 +399,7 @@ def run(args):
                     schema_uri=uri,
                     bind_schema_to_record_set=True,
                     authorization_mode=mode,
+                    assignee_principal_id=assignee,
                     # The deprecated Grid has no authorization mode, so curators
                     # would work in it independently. Clients open a shared
                     # session from the task instead.
@@ -394,6 +413,7 @@ def run(args):
                     data_type=task_name,
                     project_id=args.project_id,
                     instructions=instructions,
+                    assignee_principal_id=assignee,
                     task_properties=RecordBasedMetadataTaskProperties(
                         record_set_id=record_set_id,
                         suggested_authorization_mode=mode,
@@ -415,6 +435,7 @@ def run(args):
                 data_type=task_name,
                 project_id=args.project_id,
                 instructions=instructions,
+                assignee_principal_id=assignee,
                 task_properties=FileBasedMetadataTaskProperties(
                     upload_folder_id=folder_id,
                     file_view_id=view_id,
