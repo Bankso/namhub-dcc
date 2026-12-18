@@ -3,7 +3,7 @@
 ``plan_curation_tasks`` reads the rows of a Landscape and writes a CSV for
 ``create-curation-tasks``. It creates nothing in Synapse.
 
-The plan matches the layout of the EXAMPLE project (syn73675040). All folders
+The plan follows the layout of the EXAMPLE project (syn73675040). All folders
 are directly below the parent:
 
 * one file row for each Landscape row that has a NAMhub file schema, in the
@@ -14,9 +14,11 @@ are directly below the parent:
   registered, uses the same folder;
 * one record row for each record schema, for the TDC of the datasets, in the
   folder ``<type>_records``. These RecordSets, ``<TDC>_<Schema>_RecordSet``,
-  are shared by all datasets of the TDC;
-* one folder row for each record folder that has no task yet
-  (``diagnosis_records``, ``treatment_records``).
+  are shared by all datasets of the TDC. Besides the EXAMPLE's record types
+  (NAMs, Model, Individual, Biospecimen, Exposure), every TDC also gets
+  Diagnosis and Treatment records, which the EXAMPLE leaves as empty folders.
+  A TDC can use a disease-specific diagnosis schema instead of Diagnosis
+  (``TDC_DIAGNOSIS_SCHEMA``: IBDDiagnosis for CCHMC).
 
 Only Landscape rows whose UploadByDate is within the upload window (365 days
 from today by default) get a folder. Later rows, and rows with no
@@ -61,6 +63,11 @@ RECORD_FILL_ORDER = ["NAMs", "Model", "Individual", "Biospecimen", "Exposure"]
 RECORD_INSTRUCTIONS = (
     f"Fill the TDC's records in this order: {', '.join(RECORD_FILL_ORDER)}. {FIELD_INSTRUCTIONS}"
 )
+# Diagnosis and treatment records each refer to an individual.
+INDIVIDUAL_RECORD_INSTRUCTIONS = (
+    "Fill these records after the Individual records: each one refers to an individual by "
+    f"IndividualId. {FIELD_INSTRUCTIONS}"
+)
 # Synapse Team of each TDC, from the Complement-ARIE NAMs tracking sheet.
 # Its tasks are assigned to it.
 TDC_TEAMS = {
@@ -79,16 +86,20 @@ UPLOAD_WINDOW_DAYS = 365
 FALLBACK_DATASETS = 3
 
 # The record schemas that the plan writes a row for: the folder below the
-# parent that holds the RecordSet, and the upsert keys.
+# parent that holds the RecordSet, and the upsert keys (the schema's required
+# fields for Diagnosis and Treatment).
 RECORD_SCHEMAS = {
     "NAMs": ("nam_records", ["NamId"]),
     "Model": ("model_records", ["ModelId"]),
     "Individual": ("individual_records", ["StudyId", "IndividualId"]),
     "Biospecimen": ("biospecimen_records", ["StudyId", "BiospecimenId"]),
     "Exposure": ("exposure_records", ["StudyId", "BiospecimenId", "ExposureOrder"]),
+    "Diagnosis": ("diagnosis_records", ["StudyId", "IndividualId", "Diagnosis"]),
+    "Treatment": ("treatment_records", ["StudyId", "IndividualId", "TherapeuticAgent"]),
 }
-# Record folders that the plan creates without a RecordSet or task.
-EMPTY_RECORD_FOLDERS = ["diagnosis_records", "treatment_records"]
+# TDCs whose diagnosis records use a disease-specific schema in place of
+# Diagnosis. It has the same required fields and so the same upsert keys.
+TDC_DIAGNOSIS_SCHEMA = {"CCHMC": "IBDDiagnosis"}
 # How each record type is referenced, for the RecordSet descriptions.
 RECORD_REFERENCE = {
     "NAMs": "add each NAM once and reference it by NamId from the datasets that use it",
@@ -96,11 +107,14 @@ RECORD_REFERENCE = {
     "Individual": "add each individual once and reference it by IndividualId from the datasets and files that use it",
     "Biospecimen": "add each biospecimen once and reference it by BiospecimenId from the files that use it",
     "Exposure": "each exposure is linked to its biospecimen by BiospecimenId",
+    "Diagnosis": "each record is linked to its individual by IndividualId",
+    "IBDDiagnosis": "each record is linked to its individual by IndividualId",
+    "Treatment": "each record is linked to its individual by IndividualId",
 }
 # NAMhub schemas that are not file schemas, other than the record schemas above.
 NON_FILE_SCHEMAS = {
     "Landscape", "Datasets", "Grants", "People", "Publications", "Studies", "NAMPortalDataset",
-    "Treatment", "Diagnosis", "IBDDiagnosis",
+    "IBDDiagnosis",
 }
 LANDSCAPE_COLUMNS = ["LandscapeId", "DatasetGroup", "DatasetAssay", "DatasetProcessingLevel"]
 
@@ -286,7 +300,7 @@ def plan_rows(landscape, schemas, datasets=None, today=None, window_days=UPLOAD_
     empty = [d for d in datasets if d not in groups]
     if empty:
         raise ValueError(f"no Landscape rows for dataset(s): {', '.join(empty)}")
-    out, counts = [], {"file": 0, "record": 0, "folder": 0, "placeholder": 0, "deferred": 0}
+    out, counts = [], {"file": 0, "record": 0, "placeholder": 0, "deferred": 0}
     missing_schemas, deferred = [], []
     if not datasets:
         return out, counts, missing_schemas, deferred
@@ -372,7 +386,8 @@ def plan_rows(landscape, schemas, datasets=None, today=None, window_days=UPLOAD_
                 "assignee_id": assignee,
             })
             counts["file"] += 1
-    for schema, (folder, upsert_keys) in RECORD_SCHEMAS.items():
+    for record_type, (folder, upsert_keys) in RECORD_SCHEMAS.items():
+        schema = TDC_DIAGNOSIS_SCHEMA.get(tdc, record_type) if record_type == "Diagnosis" else record_type
         out.append({
             "folder_name": folder,
             "schema_uri": f"{SCHEMA_ORG}-{schema}",
@@ -380,15 +395,12 @@ def plan_rows(landscape, schemas, datasets=None, today=None, window_days=UPLOAD_
             "upsert_keys": ";".join(upsert_keys),
             "task_name": f"{tdc}_{schema}",
             "curation_task_name": f"{tdc}: {schema}",
-            "instructions": RECORD_INSTRUCTIONS,
+            "instructions": RECORD_INSTRUCTIONS if record_type in RECORD_FILL_ORDER else INDIVIDUAL_RECORD_INSTRUCTIONS,
             "landscape_id": "",
             "description": record_set_description(tdc, schema),
             "assignee_id": assignee,
         })
         counts["record"] += 1
-    for folder in EMPTY_RECORD_FOLDERS:
-        out.append({column: "" for column in CSV_COLUMNS} | {"folder_name": folder, "record_or_file": "folder"})
-        counts["folder"] += 1
     return out, counts, missing_schemas, deferred
 
 
@@ -433,9 +445,9 @@ def plan_curation_tasks(syn, landscape_record_set_id, out_path, datasets=None, m
     if deferred_path:
         write_deferred(deferred, deferred_path)
     log.info(
-        "%d file row(s), %d placeholder folder row(s) (schema not registered yet), %d record row(s), "
-        "%d other folder row(s); %d Landscape row(s) deferred (not due within %d days). CSV: %s",
-        counts["file"], counts["placeholder"], counts["record"], counts["folder"], counts["deferred"],
+        "%d file row(s), %d placeholder folder row(s) (schema not registered yet), %d record row(s); "
+        "%d Landscape row(s) deferred (not due within %d days). CSV: %s",
+        counts["file"], counts["placeholder"], counts["record"], counts["deferred"],
         window_days, out_path,
     )
     if missing_schemas:

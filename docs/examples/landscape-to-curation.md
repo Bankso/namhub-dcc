@@ -62,12 +62,13 @@ The file rows are:
 | `001-a SingleCellRNASeqLevel1` | `ABC-Alpha-001-a: SingleCellRNASeqLevel1` |
 | `001-b SingleCellRNASeqLevel3and4` | `ABC-Alpha-001-b: SingleCellRNASeqLevel3and4` |
 
-The record rows are for the schemas NAMs, Model, Individual, Biospecimen and
-Exposure. There is one set of RecordSets for the TDC `ABC`, each in its own
+The record rows are for the schemas NAMs, Model, Individual, Biospecimen,
+Exposure, Diagnosis and Treatment. There is one set of RecordSets for the TDC `ABC`, each in its own
 `<type>_records` folder. All datasets of `ABC` share them. The RecordSets are named
 `ABC_<Schema>_RecordSet`, for example `ABC_Biospecimen_RecordSet`. Their tasks
-are named `ABC: <Schema>`, for example `ABC: Biospecimen`. The folder rows
-create `diagnosis_records` and `treatment_records`, with no task yet.
+are named `ABC: <Schema>`, for example `ABC: Biospecimen`. The Diagnosis and
+Treatment RecordSets start empty, ready for when the TDC has diagnosis or
+treatment records.
 
 Open `plan.csv` and check it. You can change it before step 2. For example,
 you can remove the rows that you do not need.
@@ -104,16 +105,17 @@ The layout in the project is:
     ├── 001-b SingleCellRNASeqLevel3and4 files     file view, once the folder has files
     ├── 001-c ImagingLevel1/                       annotation LandscapeId = ABC-Alpha-001-c; placeholder, no schema or task yet
     ├── biospecimen_records/   ABC_Biospecimen_RecordSet   task "ABC: Biospecimen"
+    ├── diagnosis_records/     ABC_Diagnosis_RecordSet     task "ABC: Diagnosis"
     ├── exposure_records/      ABC_Exposure_RecordSet      task "ABC: Exposure"
     ├── individual_records/    ABC_Individual_RecordSet    task "ABC: Individual"
     ├── model_records/         ABC_Model_RecordSet         task "ABC: Model"
     ├── nam_records/           ABC_NAMs_RecordSet          task "ABC: NAMs"
-    ├── diagnosis_records/     (no task yet)
-    └── treatment_records/     (no task yet)
+    └── treatment_records/     ABC_Treatment_RecordSet     task "ABC: Treatment"
 ```
 
 This is the layout of the EXAMPLE project
-([syn73675040](https://www.synapse.org/Synapse:syn73675040)).
+([syn73675040](https://www.synapse.org/Synapse:syn73675040)), plus Diagnosis
+and Treatment RecordSets and tasks, which the EXAMPLE leaves as empty folders.
 
 Enter each NAM, model, individual and biospecimen one time. Datasets and files
 refer to the records by ID: `NamId`, `ModelId`, `IndividualId` and

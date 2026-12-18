@@ -101,7 +101,7 @@ The command stops with an error, and writes no CSV, if:
 
 ## Output
 
-The plan matches the layout of the EXAMPLE project
+The plan follows the layout of the EXAMPLE project
 ([syn73675040](https://www.synapse.org/Synapse:syn73675040)). All folders are
 directly below the parent, which is the `Data` folder of the project unless
 `create-curation-tasks` gets another `--parent-id`.
@@ -122,10 +122,15 @@ by its ID from each dataset that uses it. The RecordSet description says this.
 | `Individual` | `individual_records` | `StudyId;IndividualId` |
 | `Biospecimen` | `biospecimen_records` | `StudyId;BiospecimenId` |
 | `Exposure` | `exposure_records` | `StudyId;BiospecimenId;ExposureOrder` |
+| `Diagnosis` (`IBDDiagnosis` for CCHMC) | `diagnosis_records` | `StudyId;IndividualId;Diagnosis` |
+| `Treatment` | `treatment_records` | `StudyId;IndividualId;TherapeuticAgent` |
 
-The CSV also has a `folder` row for `diagnosis_records` and
-`treatment_records`. These folders have no RecordSet or task yet. To add a
-RecordSet for one of them, change its row to a `record` row.
+The EXAMPLE project has `diagnosis_records` and `treatment_records` folders
+with no RecordSet or task. The plan gives every TDC a Diagnosis and a
+Treatment RecordSet and task, empty until the TDC has records to add. The
+upsert keys are the schemas' required fields. CCHMC's diagnosis records use
+the IBD-specific schema `IBDDiagnosis`, which has the same required fields
+(`TDC_DIAGNOSIS_SCHEMA` in `curation_plan.py`).
 
 The columns are `folder_name`, `schema_uri`, `record_or_file`, `upsert_keys`,
 `task_name`, `curation_task_name`, `instructions`, `landscape_id`,
@@ -138,7 +143,7 @@ IDs have no version, so Synapse uses the latest version.
 | --- | --- | --- | --- |
 | file | `001-a SingleCellRNASeqLevel1` | | `ABC-Alpha-001-a: SingleCellRNASeqLevel1` |
 | record | `biospecimen_records` | `ABC_Biospecimen` | `ABC: Biospecimen` |
-| folder | `treatment_records` | | |
+| folder | `001-c ImagingLevel1` | | |
 
 The folder name is the `LandscapeId` without `<TDC>-<Program>-`, then the
 schema: `ABC-Alpha-001-a` gives `001-a`, and `ABC-Alpha-001-snrna-h5ad-a`
@@ -150,8 +155,10 @@ the files belong to, and to complete the required fields and any optional
 fields they have information for. The instructions of a record row also give
 the order to fill the records in: NAMs, Model, Individual, Biospecimen, then
 Exposure. Each type refers to the ones before it (a biospecimen to its
-individual and model, an exposure to its biospecimen). The `landscape_id` of
-a file row is the `LandscapeId`.
+individual and model, an exposure to its biospecimen). The instructions of
+the Diagnosis and Treatment rows say to fill them after the Individual
+records, because each one refers to an individual by `IndividualId`. The
+`landscape_id` of a file row is the `LandscapeId`.
 
 The `assignee_id` of every file and record row is the Synapse Team of the
 TDC, from `TDC_TEAMS` in `curation_plan.py`:

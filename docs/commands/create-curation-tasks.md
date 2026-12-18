@@ -57,7 +57,7 @@ Example with folder paths and task names:
 folder_name,schema_uri,record_or_file,upsert_keys,task_name,curation_task_name,landscape_id
 001-a SingleCellRNASeqLevel1,NAMhub-SingleCellRNASeqLevel1,file,,,ABC-Alpha-001-a: SingleCellRNASeqLevel1,ABC-Alpha-001-a
 biospecimen_records,NAMhub-Biospecimen,record,StudyId;BiospecimenId,ABC_Biospecimen,ABC: Biospecimen,
-treatment_records,,folder,,,,
+001-c ImagingLevel1,,folder,,,,ABC-Alpha-001-c
 ```
 
 Two rows can use the same schema if their final task names are different.
