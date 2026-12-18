@@ -152,12 +152,10 @@ TDC can be in one parent. The
 `instructions` are plain text, because the Synapse UI shows them without
 Markdown. The instructions of a file row tell the curator which Landscape row
 the files belong to, and to complete the required fields and any optional
-fields they have information for. The instructions of a record row also give
-the order to fill the records in: NAMs, Model, Individual, Biospecimen, then
-Exposure. Each type refers to the ones before it (a biospecimen to its
-individual and model, an exposure to its biospecimen). The instructions of
-the Diagnosis and Treatment rows say to fill them after the Individual
-records, because each one refers to an individual by `IndividualId`. The
+fields they have information for. The instructions of a record row ask for
+the same. Those of the Diagnosis and Treatment rows also say that each record
+refers to an individual by `IndividualId`. No instructions give an order to
+fill the records in, because that order is not settled yet. The
 `landscape_id` of a file row is the `LandscapeId`.
 
 The `assignee_id` of every file and record row is the Synapse Team of the

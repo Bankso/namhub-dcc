@@ -57,17 +57,12 @@ CSV_COLUMNS = [
 FIELD_INSTRUCTIONS = (
     "Please complete all required fields, and the optional fields you have information for."
 )
-# Records refer to the ones before them (a biospecimen to its individual and
-# model, an exposure to its biospecimen), so they are filled in this order.
+# The core record types, in the order they are listed. The instructions give
+# no order to fill them in, because that order is not settled yet.
 RECORD_FILL_ORDER = ["NAMs", "Model", "Individual", "Biospecimen", "Exposure"]
-RECORD_INSTRUCTIONS = (
-    f"Fill the TDC's records in this order: {', '.join(RECORD_FILL_ORDER)}. {FIELD_INSTRUCTIONS}"
-)
+RECORD_INSTRUCTIONS = FIELD_INSTRUCTIONS
 # Diagnosis and treatment records each refer to an individual.
-INDIVIDUAL_RECORD_INSTRUCTIONS = (
-    "Fill these records after the Individual records: each one refers to an individual by "
-    f"IndividualId. {FIELD_INSTRUCTIONS}"
-)
+INDIVIDUAL_RECORD_INSTRUCTIONS = f"Each record refers to an individual by IndividualId. {FIELD_INSTRUCTIONS}"
 # Synapse Team of each TDC, from the Complement-ARIE NAMs tracking sheet.
 # Its tasks are assigned to it.
 TDC_TEAMS = {
